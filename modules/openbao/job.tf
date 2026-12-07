@@ -29,6 +29,36 @@ resource "kubernetes_job" "configurator" {
           image   = "${var.configurator_repository}/${var.configurator_image}:${var.configurator_tag}"
           command = ["/bin/sh", "/scripts/configurator.sh"]
 
+          env {
+            name = "SSO_ENABLED"
+            value = var.enable_sso
+          }
+
+          env {
+            name = "OIDC_CLIENT_ID"
+            value = "secrets-client"
+          }
+
+          env {
+            name = "OIDC_CLIENT_SECRET"
+            value_from {
+              secret_key_ref {
+                name = kubernetes_manifest.sso_client_secret_sync[0].object.spec.target.name
+                key = "SSO_CLIENT_KEY"
+              }
+            }
+          }
+
+          env {
+            name = "OIDC_URL"
+            value = "${var.sso_host_name}.${var.domain}"
+          }
+
+          env {
+            name = "BAO_PUBLIC_URL"
+            value = "${var.host_name}.${var.domain}"
+          }
+
           // Load the configurator script as a volume
           volume_mount {
             name       = "scripts"
