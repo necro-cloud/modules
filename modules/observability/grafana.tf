@@ -88,16 +88,41 @@ resource "helm_release" "grafana" {
         }
       ] : []
 
+      // Environment Variables for the SSO Configuration
+      envValueFrom = var.enable_sso ? {
+        "GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET" = {
+          secretKeyRef = {
+            name = kubernetes_manifest.sso_client_secret_sync[0].object.spec.target.name
+            key : "SSO_CLIENT_KEY"
+          }
+        }
+      } : {}
+
       // Hostname configuration for SSO
       hostAliases = local.ingress_hosts
 
       "grafana.ini" = {
         server = var.enable_internal_tls_certificates ? {
+          root_url  = "https://${var.host_name}.${var.domain}"
           protocol  = "https"
           cert_file = "/etc/grafana/ssl/tls.crt"
           cert_key  = "/etc/grafana/ssl/tls.key"
           } : {
           protocol = "http"
+          root_url = "https://${var.host_name}.${var.domain}"
+        }
+        "auth.generic_oauth" = {
+          enabled              = var.enable_sso
+          name                 = "Keycloak"
+          allow_sign_up        = true
+          client_id            = "observability-client"
+          scopes               = "openid email profile offline_access roles"
+          email_attribute_path = "email"
+          login_attribute_path = "username"
+          name_attribute_path  = "full_name"
+          auth_url             = "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/auth"
+          token_url            = "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/token"
+          api_url              = "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/userinfo"
         }
       }
 
