@@ -85,6 +85,15 @@
         "clientRole": false,
         "containerId": "c726373e-e3f7-463e-9749-16f685f4b455",
         "attributes": {}
+      },
+      {
+        "id": "bb9e8882-ca64-4ad3-8df2-e832b0d0bf09",
+        "name": "garage_access",
+        "description": "Access to Garage UI",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "c726373e-e3f7-463e-9749-16f685f4b455",
+        "attributes": {}
       }
     ],
     "client": {
@@ -484,7 +493,8 @@
       "disableableCredentialTypes": [],
       "requiredActions": [],
       "realmRoles": [
-        "default-roles-necronizer's cloud internal services"
+        "default-roles-necronizer's cloud internal services",
+        "garage_access"
       ],
       "notBefore": 0,
       "groups": []
@@ -1062,7 +1072,7 @@
       "clientAuthenticatorType": "client-secret",
       "secret": "${GARAGE_SSO_CLIENT_SECRET}",
       "redirectUris": [
-        "/*"
+        "https://${STORAGE_SERVICE_SUBDOMAIN}.${SERVICES_SUBDOMAIN}/auth/oidc/callback"
       ],
       "webOrigins": [
         "/*"
