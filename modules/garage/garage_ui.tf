@@ -10,6 +10,14 @@ data "kubernetes_service_v1" "ingress_ip_address" {
 # UI Component for the Garage Storage Solution
 resource "kubernetes_deployment" "garage_ui" {
   count = var.enable_ui ? 1 : 0
+
+  # Keycloak is not available until
+  # after database is deployed, letting
+  # CrashLoopBackOff restart the pod in
+  # due time, while terraform only creates
+  # this resource and deploys the infrastructure
+  wait_for_rollout = !var.enable_sso
+
   metadata {
     name      = "garage-ui"
     namespace = kubernetes_namespace.namespace.metadata[0].name
@@ -49,8 +57,8 @@ resource "kubernetes_deployment" "garage_ui" {
         dynamic "host_aliases" {
           for_each = local.ingress_hosts
           content {
-            ip = host_aliases.value.ip
-            hostnames = host_aliases.value.hostnames 
+            ip        = host_aliases.value.ip
+            hostnames = host_aliases.value.hostnames
           }
         }
 
@@ -94,6 +102,19 @@ resource "kubernetes_deployment" "garage_ui" {
               secret_key_ref {
                 name = kubernetes_manifest.admin_password_sync.object.spec.target.name
                 key  = "GARAGE_ADMIN_TOKEN"
+              }
+            }
+          }
+
+          dynamic "env" {
+            for_each = var.enable_sso ? [true] : []
+            content {
+              name = "GARAGE_UI_AUTH_OIDC_CLIENT_SECRET"
+              value_from {
+                secret_key_ref {
+                  name = kubernetes_manifest.sso_client_secret_sync[0].object.spec.target.name
+                  key  = "SSO_CLIENT_KEY"
+                }
               }
             }
           }

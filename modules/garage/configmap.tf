@@ -225,7 +225,7 @@ server:
   environment: "production" 
   domain: "localhost" 
   protocol: "http"
-  root_url: "http://localhost:8080" 
+  root_url: "https://${var.host_name}.${var.domain}"
 
   max_body_size: 524288000
   max_header_size: 1048576 
@@ -244,8 +244,23 @@ auth:
     enabled: true
 
   oidc:
-    enabled: false
+    enabled: ${var.enable_sso}
+    provider_name: "Keycloak"
+    client_id: "storage-client"
+    issuer_url: "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services"
+    auth_url: "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/auth"
+    token_url: "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/token"
+    userinfo_url: "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services/protocol/openid-connect/userinfo"
+    scopes:
+      - openid
+      - email
+      - profile
+    email_attribute: "email"
+    username_attribute: "preferred_username"
+    name_attribute: "name"
     session_max_age: 3600
+    admin_role: "garage_access"
+    role_attribute_path: "realm_access.roles"
 
 cors:
   enabled: true
