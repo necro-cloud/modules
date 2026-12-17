@@ -62,3 +62,19 @@ resource "kubernetes_config_map" "nginx_conf" {
     EOF
   }
 }
+
+resource "kubernetes_config_map" "pgadmin_sso_configuration" {
+  count = var.enable_sso ? 1 : 0
+  metadata {
+    name      = "pgadmin-sso-configuration"
+    namespace = kubernetes_namespace.namespace.metadata[0].name
+    labels = {
+      app       = var.app_name
+      component = "secret"
+    }
+  }
+
+  data = {
+    "config_local.py" = local.pg_admin_sso_config
+  }
+}

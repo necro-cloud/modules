@@ -40,11 +40,11 @@ resource "kubernetes_deployment" "pgadmin" {
         dynamic "host_aliases" {
           for_each = local.ingress_hosts
           content {
-            ip = host_aliases.value.ip
+            ip        = host_aliases.value.ip
             hostnames = host_aliases.value.hostnames
           }
         }
-        
+
         container {
           name  = "pgadmin"
           image = "${var.repository}/${var.image}:${var.tag}"
@@ -65,11 +65,30 @@ resource "kubernetes_deployment" "pgadmin" {
             value = "True"
           }
 
+          dynamic "env_from" {
+            for_each = var.enable_sso ? [true] : []
+            content {
+              secret_ref {
+                name = kubernetes_manifest.sso_client_secret_sync[0].object.spec.target.name
+              }
+            }
+          }
+
           volume_mount {
             name       = "servers-configuration"
             mount_path = "/pgadmin4/servers.json"
             sub_path   = "servers.json"
             read_only  = true
+          }
+
+          dynamic "volume_mount" {
+            for_each = var.enable_sso ? [true] : []
+            content {
+              name       = "pgadmin-config"
+              mount_path = "/pgadmin4/config_local.py"
+              sub_path   = "config_local.py"
+              read_only  = true
+            }
           }
 
           volume_mount {
@@ -201,6 +220,17 @@ resource "kubernetes_deployment" "pgadmin" {
                   }
                 }
               }
+            }
+          }
+        }
+
+        // SSO Configuration for PGAdmin
+        dynamic "volume" {
+          for_each = var.enable_sso ? [true] : []
+          content {
+            name = "pgadmin-config"
+            config_map {
+              name = kubernetes_config_map.pgadmin_sso_configuration[0].metadata[0].name
             }
           }
         }
