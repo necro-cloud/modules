@@ -724,7 +724,7 @@
       "clientAuthenticatorType": "client-secret",
       "secret": "${POSTGRES_SSO_CLIENT_SECRET}",
       "redirectUris": [
-        "https://${SQL_SERVICE_SUBDOMAIN}.${SERVICES_SUBDOMAIN}/oauth2/authorize"
+        "https://${SQL_SERVICE_SUBDOMAIN}.${SERVICES_SUBDOMAIN}/pgadmin4/oauth2/authorize"
       ],
       "webOrigins": [
         ""
