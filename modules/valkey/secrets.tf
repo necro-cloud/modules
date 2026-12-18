@@ -263,3 +263,54 @@ resource "kubernetes_manifest" "push_sso_client_secret" {
 
   depends_on = [kubernetes_manifest.sso_client_secret_sync]
 }
+
+// Generate cookie file for OAuth2Proxy
+resource "kubernetes_manifest" "sso_cookies_generator" {
+  count = var.enable_sso ? 1 : 0
+  manifest = {
+    apiVersion = "generators.external-secrets.io/v1alpha1"
+    kind       = "Password"
+    metadata = {
+      name      = "sso-cookies-generator"
+      namespace = var.namespace
+    }
+    spec = {
+      length  = 32
+      digits  = 10
+      symbols = 0
+      noUpper = true
+    }
+  }
+}
+
+resource "kubernetes_manifest" "sso_cookies_sync" {
+  count = var.enable_sso ? 1 : 0
+  manifest = {
+    apiVersion = "external-secrets.io/v1"
+    kind       = "ExternalSecret"
+    metadata = {
+      name      = "sso-cookies"
+      namespace = var.namespace
+    }
+    spec = {
+      refreshInterval = "0"
+      target = {
+        name = "sso-cookies"
+        template = {
+          data = {
+            "COOKIE" = "{{ .password }}"
+          }
+        }
+      }
+      dataFrom = [{
+        sourceRef = {
+          generatorRef = {
+            apiVersion = "generators.external-secrets.io/v1alpha1"
+            kind       = "Password"
+            name       = kubernetes_manifest.sso_cookies_generator[0].object.metadata.name
+          }
+        }
+      }]
+    }
+  }
+}

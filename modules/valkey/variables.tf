@@ -212,7 +212,7 @@ variable "ui_image" {
 variable "ui_tag" {
   description = "Docker tag to be used for deployment of Redis Commander"
   type        = string
-  default     = "0.9.1"
+  default     = "1.0.0"
 }
 
 variable "proxy_repository" {
@@ -230,7 +230,25 @@ variable "proxy_image" {
 variable "proxy_tag" {
   description = "Docker tag to be used for deployment of Garage NGINX Proxy for TLS"
   type        = string
-  default     = "1.29.0"
+  default     = "1.30.9"
+}
+
+variable "sso_repository" {
+  description = "Repository to be used for deployment of OAuth2Proxy"
+  type        = string
+  default     = "quay.io/oauth2-proxy"
+}
+
+variable "sso_image" {
+  description = "Docker image to be used for deployment of OAuth2Proxy"
+  type        = string
+  default     = "oauth2-proxy"
+}
+
+variable "sso_tag" {
+  description = "Docker tag to be used for deployment of OAuth2Proxy"
+  type        = string
+  default     = "v7.15.6"
 }
 
 # --------------- SSO CONFIGURATION VARIABLES --------------- #
