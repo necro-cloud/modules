@@ -10,6 +10,13 @@ data "kubernetes_service_v1" "ingress_ip_address" {
 // UI Component for Valkey
 resource "kubernetes_deployment" "valkey_ui" {
   count = var.enable_ui ? 1 : 0
+
+  # Keycloak is not available until
+  # after database is deployed, letting
+  # CrashLoopBackOff restart the pod in
+  # due time, while terraform only creates
+  # this resource and deploys the infrastructure
+  wait_for_rollout = false
   metadata {
     name      = "valkey-ui"
     namespace = kubernetes_namespace.namespace.metadata[0].name
@@ -49,7 +56,7 @@ resource "kubernetes_deployment" "valkey_ui" {
         dynamic "host_aliases" {
           for_each = local.ingress_hosts
           content {
-            ip = host_aliases.value.ip
+            ip        = host_aliases.value.ip
             hostnames = host_aliases.value.hostnames
           }
         }
@@ -104,6 +111,16 @@ resource "kubernetes_deployment" "valkey_ui" {
             }
           }
 
+          env {
+            name  = "K8S_SIGTERM"
+            value = "1"
+          }
+
+          env {
+            name  = "PORT"
+            value = var.enable_sso ? 8082 : 8081
+          }
+
           # Full Configuration for the UI Solution
           env_from {
             secret_ref {
@@ -111,10 +128,13 @@ resource "kubernetes_deployment" "valkey_ui" {
             }
           }
 
-          # Credentials configuration for Redis Commander          
-          env_from {
-            secret_ref {
-              name = kubernetes_manifest.ui_credentials_sync[0].object.spec.target.name
+          # Credentials configuration for Redis Commander
+          dynamic "env_from" {
+            for_each = var.enable_sso ? [] : [true]
+            content {
+              secret_ref {
+                name = kubernetes_manifest.ui_credentials_sync[0].object.spec.target.name
+              }
             }
           }
 
@@ -131,8 +151,8 @@ resource "kubernetes_deployment" "valkey_ui" {
           # when the UI service is up
           liveness_probe {
             http_get {
-              path = "/favicon.png"
-              port = 8081
+              path = "/api/v3/openapi.json"
+              port = var.enable_sso ? 8082 : 8081
             }
             period_seconds    = 10
             success_threshold = 1
@@ -141,8 +161,8 @@ resource "kubernetes_deployment" "valkey_ui" {
 
           readiness_probe {
             http_get {
-              path = "/favicon.png"
-              port = 8081
+              path = "/api/v3/openapi.json"
+              port = var.enable_sso ? 8082 : 8081
             }
             period_seconds    = 10
             success_threshold = 1
@@ -156,6 +176,65 @@ resource "kubernetes_deployment" "valkey_ui" {
             run_as_user     = 10000
           }
 
+        }
+
+        dynamic "container" {
+          for_each = var.enable_sso ? [true] : []
+          content {
+            name  = "sso"
+            image = "${var.sso_repository}/${var.sso_image}:${var.sso_tag}"
+            args  = ["--config=/etc/oauth2-proxy/config.toml"]
+
+            security_context {
+              run_as_group    = 2000
+              run_as_non_root = true
+              run_as_user     = 2000
+            }
+
+            # Health checks to turn green
+            # when the UI service is up
+            liveness_probe {
+              http_get {
+                path = "/ping"
+                port = 8081
+              }
+              period_seconds    = 10
+              success_threshold = 1
+              failure_threshold = 5
+            }
+
+            readiness_probe {
+              http_get {
+                path = "/ready"
+                port = 8081
+              }
+              period_seconds    = 10
+              success_threshold = 1
+              failure_threshold = 5
+            }
+
+            # Mounting the SSO Configuration
+            volume_mount {
+              name       = "sso-configuration"
+              mount_path = "/etc/oauth2-proxy/config.toml"
+              sub_path   = "config.toml"
+              read_only  = true
+            }
+
+            volume_mount {
+              name       = "sso-client-secret"
+              mount_path = "/mnt/secrets/SSO_CLIENT_KEY"
+              sub_path   = "SSO_CLIENT_KEY"
+              read_only  = true
+            }
+
+            volume_mount {
+              name       = "sso-cookie"
+              mount_path = "/mnt/cookies/COOKIE"
+              sub_path   = "COOKIE"
+              read_only  = true
+            }
+          }
         }
 
         dynamic "container" {
@@ -206,6 +285,36 @@ resource "kubernetes_deployment" "valkey_ui" {
           }
         }
 
+        # Mount the SSO configuration
+        dynamic "volume" {
+          for_each = var.enable_sso ? [true] : []
+          content {
+            name = "sso-configuration"
+            config_map {
+              name = kubernetes_config_map.sso_configuration[0].metadata[0].name
+            }
+          }
+        }
+
+        dynamic "volume" {
+          for_each = var.enable_sso ? [true] : []
+          content {
+            name = "sso-client-secret"
+            secret {
+              secret_name = kubernetes_manifest.sso_client_secret_sync[0].object.spec.target.name
+            }
+          }
+        }
+
+        dynamic "volume" {
+          for_each = var.enable_sso ? [true] : []
+          content {
+            name = "sso-cookie"
+            secret {
+              secret_name = kubernetes_manifest.sso_cookies_sync[0].object.metadata.name
+            }
+          }
+        }
 
         # Mount the certificates for Valkey to communicate TLS with
         dynamic "volume" {

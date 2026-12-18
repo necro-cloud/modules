@@ -77,6 +77,10 @@ resource "kubernetes_config_map" "ui_nginx_conf" {
   metadata {
     name      = "valkey-ui-nginx-conf"
     namespace = kubernetes_namespace.namespace.metadata[0].name
+    labels = {
+      app       = var.app_name
+      component = "configmap"
+    }
   }
   data = {
     "nginx.conf" = <<EOF
@@ -108,6 +112,10 @@ resource "kubernetes_config_map" "ui_nginx_conf" {
           ssl_session_tickets off;
 
           location / {
+              proxy_buffer_size 16k;
+              proxy_buffers 8 16k;
+              proxy_busy_buffers_size 32k;
+
               proxy_set_header X-Script-Name /;
               proxy_set_header X-Scheme $scheme;
               proxy_set_header X-Real-IP $remote_addr;
@@ -125,5 +133,55 @@ resource "kubernetes_config_map" "ui_nginx_conf" {
         }
       }
     EOF
+  }
+}
+
+resource "kubernetes_config_map" "sso_configuration" {
+  count = var.enable_sso ? 1 : 0
+  metadata {
+    name      = "sso-configuration"
+    namespace = kubernetes_namespace.namespace.metadata[0].name
+    labels = {
+      app       = var.app_name
+      component = "configmap"
+    }
+  }
+
+  data = {
+    "config.toml" = <<EOL
+# /etc/oauth2-proxy/config.toml
+# oauth2-proxy in front of Keycloak (keycloak-oidc provider)
+
+### Provider ------------------------------------------------------------
+provider              = "keycloak-oidc"
+client_id             = "memory-client"
+client_secret_file    = "/mnt/secrets/SSO_CLIENT_KEY"
+
+oidc_issuer_url       = "https://${var.sso_host_name}.${var.domain}/realms/Necronizer's%20Cloud%20Internal%20Services"
+redirect_url          = "https://${var.host_name}.${var.domain}/oauth2/callback"
+
+# PKCE
+code_challenge_method = "S256"
+
+### Authorization -------------------------------------------------------
+email_domains         = ["cloud.com"]
+
+### Cookie --------------------------------------------------------------
+cookie_secure         = true
+cookie_secret_file    = "/mnt/cookies/COOKIE"
+cookie_expire         = "1h"
+
+### Server --------------------------------------------------------------
+http_address          = "0.0.0.0:8081"
+
+### Upstream ------------------------------------------------------------
+upstreams             = ["http://127.0.0.1:8082"]
+
+### Only if this runs behind a reverse proxy ----------------------------
+reverse_proxy         = true
+
+### Sessions ------------------------------------------------------------
+session_store_type    = "cookie"
+    EOL
   }
 }
