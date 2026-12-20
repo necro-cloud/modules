@@ -141,6 +141,7 @@ module "openbao" {
   enable_internal_tls_certificates = false
   enable_ui                        = false
   enable_observability             = false
+  enable_sso                       = false
 
   depends_on = [module.helm]
 }
@@ -176,6 +177,7 @@ module "cnpg" {
   enable_ui                        = false
   enable_pitr_backups              = false
   enable_observability             = false
+  enable_sso                       = false
 
   // Dependency on Garage Deployment  
   depends_on = [ module.helm, module.openbao ]
@@ -207,6 +209,7 @@ module "keycloak" {
   // Enabling and disabling features
   enable_internal_tls_certificates = false
   enable_observability             = false
+  enable_sso                       = false
 
   // Dependency on CNPG PostgreSQL Deployment
   depends_on = [module.cnpg, module.openbao]
@@ -253,6 +256,7 @@ module "observability" {
 
   // Enabling and disabling features
   enable_internal_tls_certificates = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -285,6 +289,7 @@ module "openbao" {
   enable_internal_tls_certificates = true
   enable_ui                        = true
   enable_observability             = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -329,6 +334,7 @@ module "cnpg" {
   enable_ui                        = true
   enable_pitr_backups              = false
   enable_observability             = true
+  enable_sso                       = false
 
   // Dependency on Garage Deployment  
   depends_on = [ module.helm, module.openbao, module.observability, module.cluster-issuer ]
@@ -363,6 +369,7 @@ module "keycloak" {
   // Enabling and disabling features
   enable_internal_tls_certificates = false
   enable_observability             = false
+  enable_sso                       = false
 
   // Dependency on CNPG PostgreSQL Deployment
   depends_on = [module.cnpg, module.observability, module.openbao]
@@ -409,6 +416,7 @@ module "observability" {
 
   // Enabling and disabling features
   enable_internal_tls_certificates = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -441,6 +449,7 @@ module "openbao" {
   enable_internal_tls_certificates = true
   enable_ui                        = true
   enable_observability             = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -485,6 +494,7 @@ module "cnpg" {
   enable_ui                        = true
   enable_pitr_backups              = false
   enable_observability             = true
+  enable_sso                       = false
 
   // Dependency on Garage Deployment  
   depends_on = [ module.helm, module.openbao, module.observability, module.cluster-issuer ]
@@ -523,6 +533,7 @@ module "keycloak" {
   // Enabling and disabling features
   enable_internal_tls_certificates = false
   enable_observability             = true
+  enable_sso                       = false
 
   // Dependency on CNPG PostgreSQL Deployment
   depends_on = [module.cnpg, module.observability, module.openbao]
@@ -569,6 +580,7 @@ module "observability" {
 
   // Enabling and disabling features
   enable_internal_tls_certificates = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -601,6 +613,7 @@ module "openbao" {
   enable_internal_tls_certificates = true
   enable_ui                        = true
   enable_observability             = true
+  enable_sso                       = false
 
   depends_on = [module.helm, module.cluster-issuer]
 }
@@ -645,6 +658,7 @@ module "cnpg" {
   enable_ui                        = true
   enable_pitr_backups              = false
   enable_observability             = true
+  enable_sso                       = false
 
   // Dependency on Garage Deployment  
   depends_on = [ module.helm, module.openbao, module.observability, module.cluster-issuer ]
@@ -683,6 +697,180 @@ module "keycloak" {
   // Enabling and disabling features
   enable_internal_tls_certificates = true
   enable_observability             = true
+  enable_sso                       = false
+
+  // Dependency on CNPG PostgreSQL Deployment
+  depends_on = [module.cnpg, module.observability, module.openbao]
+}
+```
+
+**5. Deployment of the Keycloak Identity Management with SSO Support enabled for other services**
+
+```terraform
+# Fetch the Kubernetes API Endpoint to be used for whitelisting by other modules
+data "kubernetes_endpoints_v1" "kubernetes_api_endpoint" {
+  metadata {
+    name      = "kubernetes"
+    namespace = "default"
+
+  }
+}
+
+# Deploy all required helm charts for deploying the infrastructure
+module "helm" {
+  source               = "../modules/helm"
+  server_node_selector = "cloud"
+}
+
+# Setup a Cluster Issuer for all private TLS certificates
+module "cluster-issuer" {
+  source = "../modules/cluster-issuer"
+
+  depends_on = [module.helm]
+}
+
+# Complete Observability Stack Deployment
+module "observability" {
+  source = "../modules/observability"
+
+  // Cluster Secret Store Details
+  cluster_secret_store_name = module.openbao.cluster_secret_store_name
+
+  // Certificates Details
+  cluster_issuer_name = module.cluster-issuer.cluster-issuer-name
+  cloudflare_token    = var.cloudflare_token
+  cloudflare_email    = var.cloudflare_email
+  domain              = var.domain
+
+  // Enabling and disabling features
+  enable_internal_tls_certificates = true
+  enable_sso                       = true
+
+  // SSO Configuration details
+  sso_host_name = var.auth_service_subdomain
+
+  depends_on = [module.helm, module.cluster-issuer]
+}
+
+# OpenBao Secrets Management Solution deployment
+module "openbao" {
+  source = "../modules/openbao"
+
+  // Certificates Details
+  cluster_issuer_name = module.cluster-issuer.cluster-issuer-name
+  cloudflare_token    = var.cloudflare_token
+  cloudflare_email    = var.cloudflare_email
+  domain              = var.domain
+
+  // Cluster sizing details
+  cluster_size = "small"
+
+  // Observability details
+  observability_namespace = module.observability.observability_namespace
+
+  // Granting required namespaces access to the OpenBao cluster
+  access_namespaces = "external-secrets,cloud"
+
+  // Whitelisting Kubernetes API Endpoints in the Network Policy
+  kubernetes_api_ip       = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].address[*].ip))
+  kubernetes_api_protocol = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].port[*].protocol))
+  kubernetes_api_port     = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].port[*].port))
+
+  // Enabling and disabling features
+  enable_internal_tls_certificates = true
+  enable_ui                        = true
+  enable_observability             = true
+  enable_sso                       = true
+
+  // SSO Configuration details
+  sso_host_name = var.auth_service_subdomain
+
+  depends_on = [module.helm, module.cluster-issuer]
+}
+
+# Cloudnative PG Deployment for PostgreSQL Database Solution
+module "cnpg" {
+  source = "../modules/cnpg"
+
+  // Cluster Secret Store Details
+  cluster_secret_store_name = module.openbao.cluster_secret_store_name
+
+  // Cluster sizing details
+  cluster_size = "small"
+
+  // Observability details
+  observability_namespace = module.observability.observability_namespace
+
+  // Required client details to allow access and generate credentials and certificates for
+  clients = [
+    {
+      namespace          = "cloud"
+      user               = "cloud"
+      database           = "cloud"
+      derRequired        = false
+      privateKeyEncoding = "PKCS1"
+    }
+  ]
+
+  // Certificate details for internal and ingress(pgadmin) certificates
+  cloudflare_token    = var.cloudflare_token
+  cloudflare_email    = var.cloudflare_email
+  domain              = var.domain
+  cluster_issuer_name = module.cluster-issuer.cluster-issuer-name
+
+  // Whitelisting Kubernetes API Endpoints in the Network Policy
+  kubernetes_api_ip       = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].address[*].ip))
+  kubernetes_api_protocol = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].port[*].protocol))
+  kubernetes_api_port     = one(flatten(data.kubernetes_endpoints_v1.kubernetes_api_endpoint.subset[*].port[*].port))
+
+  // Enabling and disabling features
+  enable_internal_tls_certificates = true
+  enable_ui                        = true
+  enable_pitr_backups              = false
+  enable_observability             = true
+  enable_sso                       = true
+
+  // SSO Configuration details
+  sso_host_name = var.auth_service_subdomain
+
+  // Dependency on Garage Deployment  
+  depends_on = [ module.helm, module.openbao, module.observability, module.cluster-issuer ]
+}
+
+# Keycloak Cluster Deployment for Identity Solution
+module "keycloak" {
+  source = "../modules/keycloak"
+
+  // Cluster Secret Store Details
+  cluster_secret_store_name = module.openbao.cluster_secret_store_name
+
+  // Cluster sizing details
+  cluster_size = "small"
+
+  // PostgreSQL Database Details for database details
+  cluster_issuer_name                        = module.cluster-issuer.cluster-issuer-name
+  postgres_namespace                         = module.cnpg.namespace
+  cluster_name                               = module.cnpg.cluster_name
+  database_certificates_required             = true
+  database_server_certificate_authority_name = module.cnpg.server-certificate-authority
+  database_client_certificate_name           = "postgresql-keycloak-client-certificate"
+  database_credentials                       = "credentials-keycloak"
+
+  // Certificate details for ingress
+  cloudflare_token = var.cloudflare_token
+  cloudflare_email = var.cloudflare_email
+  domain           = var.domain
+
+  // Observability details
+  observability_namespace = module.observability.observability_namespace
+
+  // Realm Settings for auto configuration of required clients
+  realm_settings = local.keycloak_realm_settings
+
+  // Enabling and disabling features
+  enable_internal_tls_certificates = true
+  enable_observability             = true
+  enable_sso                       = true
 
   // Dependency on CNPG PostgreSQL Deployment
   depends_on = [module.cnpg, module.observability, module.openbao]
